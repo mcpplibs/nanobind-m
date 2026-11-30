@@ -1,0 +1,231 @@
+// The default nanobind-m quickstart: a Python module built from C++, imported
+// by the interpreter embedded in this same executable.
+// [xlings.workspace] points at the SDK; build.mcpp resolves Python.h and the
+// link/runtime directories from that payload. See docs/usage.md for the
+// environment overrides.
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+import mcpp;
+
+namespace {
+namespace fs = std::filesystem;
+
+bool has_python_h(const fs::path& dir) {
+    std::error_code ec;
+    return fs::is_regular_file(dir / "Python.h", ec);
+}
+
+std::optional<fs::path> include_from_root(const fs::path& root) {
+    if (has_python_h(root / "include"))
+        return root / "include";
+    std::vector<fs::path> candidates;
+    std::error_code ec;
+    for (fs::directory_iterator it(root / "include", ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        if (it->is_directory() && name.rfind("python3.", 0) == 0 && has_python_h(it->path()))
+            candidates.push_back(it->path());
+    }
+    if (candidates.empty())
+        return std::nullopt;
+    std::sort(candidates.begin(), candidates.end(), [](const fs::path& a, const fs::path& b) {
+        return a.filename().string() > b.filename().string();
+    });
+    return candidates.front();
+}
+
+std::optional<fs::path> include_from_prefix(const fs::path& prefix) {
+    if (const auto found = include_from_root(prefix))
+        return found;
+    std::error_code ec;
+    for (fs::directory_iterator it(prefix / "include", ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->is_directory() && has_python_h(it->path()))
+            return it->path();
+    }
+    return std::nullopt;
+}
+
+std::optional<fs::path> interpreter_on_path() {
+#if defined(_WIN32)
+    constexpr char separator = ';';
+    const std::vector<std::string> names{"python.exe", "python3.exe"};
+#else
+    constexpr char separator = ':';
+    const std::vector<std::string> names{"python3", "python"};
+#endif
+    const char* path = std::getenv("PATH");
+    if (!path)
+        return std::nullopt;
+    std::string_view text(path);
+    for (std::size_t begin = 0; begin <= text.size();) {
+        const std::size_t end = text.find(separator, begin);
+        const auto directory = text.substr(begin, end == std::string_view::npos ? text.size() - begin : end - begin);
+        for (const auto& name : names) {
+            std::error_code ec;
+            const fs::path candidate = fs::path(directory) / name;
+            if (fs::is_regular_file(candidate, ec))
+                return candidate;
+        }
+        if (end == std::string_view::npos)
+            break;
+        begin = end + 1;
+    }
+    return std::nullopt;
+}
+
+std::optional<fs::path> find_include() {
+    if (const char* value = std::getenv("MCPP_PYTHON_INCLUDE_DIR"); value && *value) {
+        const fs::path dir(value);
+        if (has_python_h(dir))
+            return dir;
+        std::fprintf(stderr, "build.mcpp: MCPP_PYTHON_INCLUDE_DIR=%s has no Python.h\n", value);
+    }
+    if (const char* value = mcpp::xpkg_dir("xim", "python"); value && *value) {
+        if (const auto found = include_from_root(value))
+            return found;
+    }
+    if (const char* value = std::getenv("MCPP_PYTHON_EXECUTABLE"); value && *value) {
+        if (const auto found = include_from_prefix(fs::path(value).parent_path().parent_path()))
+            return found;
+    }
+    if (const char* value = std::getenv("VIRTUAL_ENV"); value && *value) {
+        if (const auto found = include_from_prefix(value))
+            return found;
+    }
+    if (const auto interpreter = interpreter_on_path()) {
+        if (const auto found = include_from_prefix(interpreter->parent_path().parent_path()))
+            return found;
+    }
+    return std::nullopt;
+}
+
+fs::path root_of_include(const fs::path& include) {
+    fs::path directory = include;
+    if (directory.filename().string().rfind("python3.", 0) == 0)
+        directory = directory.parent_path();
+    if (directory.filename() == "include")
+        directory = directory.parent_path();
+    return directory;
+}
+
+std::string version_suffix(const fs::path& include) {
+    const std::string name = include.filename().string();
+    if (name.rfind("python3.", 0) == 0)
+        return name.substr(6);
+    return {};
+}
+
+std::string library_name(const fs::path& include, const fs::path& library_dir) {
+    if (const char* value = std::getenv("MCPP_PYTHON_LIBRARY"); value && *value)
+        return value;
+    const std::string suffix = version_suffix(include);
+#if defined(_WIN32)
+    if (!suffix.empty()) {
+        std::string compact;
+        for (char c : suffix)
+            if (c != '.')
+                compact.push_back(c);
+        return "python" + compact;
+    }
+#else
+    if (!suffix.empty())
+        return "python" + suffix;
+#endif
+    std::error_code ec;
+    for (fs::directory_iterator it(library_dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.rfind("libpython3.", 0) == 0) {
+            const auto dot = name.find('.', 11);
+            if (dot != std::string::npos)
+                return "python" + name.substr(9, dot - 9);
+        }
+#if defined(_WIN32)
+        if (name.rfind("python3", 0) == 0 && it->path().extension() == ".lib")
+            return it->path().stem().string();
+#endif
+    }
+    return {};
+}
+
+std::string escaped(std::string value) {
+    std::string out;
+    for (char c : value) {
+        if (c == '\\' || c == '"')
+            out.push_back('\\');
+        out.push_back(c);
+    }
+    return out;
+}
+
+void write_if_changed(const fs::path& path, const std::string& text) {
+    {
+        std::ifstream in(path, std::ios::binary);
+        if (in && std::string(std::istreambuf_iterator<char>(in), {}) == text)
+            return;
+    }
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+}
+
+}  // namespace
+
+int main() {
+    for (const char* name : {"MCPP_PYTHON_INCLUDE_DIR", "MCPP_PYTHON_EXECUTABLE", "MCPP_PYTHON_HOME",
+                             "MCPP_PYTHON_LIBRARY_DIR", "MCPP_PYTHON_LIBRARY", "VIRTUAL_ENV"})
+        mcpp::rerun_if_env_changed(name);
+
+    const std::optional<fs::path> include = find_include();
+    if (!include) {
+        std::fprintf(stderr,
+                     "nanobind-m template: no Python development headers found.\n"
+                     "  Declare \"xim:python\" under [xlings.workspace] in mcpp.toml, or set\n"
+                     "  MCPP_PYTHON_INCLUDE_DIR to the directory containing Python.h.\n");
+        return 1;
+    }
+
+    const fs::path home = [&] {
+        if (const char* value = std::getenv("MCPP_PYTHON_HOME"); value && *value)
+            return fs::path(value);
+        return root_of_include(*include);
+    }();
+    const fs::path library_dir = [&] {
+        if (const char* value = std::getenv("MCPP_PYTHON_LIBRARY_DIR"); value && *value)
+            return fs::path(value);
+#if defined(_WIN32)
+        return fs::exists(home / "libs") ? home / "libs" : home;
+#else
+        return home / "lib";
+#endif
+    }();
+    const std::string library = library_name(*include, library_dir);
+    if (library.empty()) {
+        std::fprintf(stderr, "nanobind-m template: no Python library under %s\n", library_dir.string().c_str());
+        return 1;
+    }
+
+    const fs::path out = fs::path(mcpp::out_dir()) / "python-sdk";
+    std::error_code ec;
+    fs::create_directories(out, ec);
+    write_if_changed(out / "python_sdk.h",
+                     "#pragma once\n"
+                     "#define MCPP_PYTHON_HOME \"" + escaped(home.generic_string()) + "\"\n" +
+                         "#define MCPP_PYTHON_INCLUDE_DIR \"" + escaped(include->generic_string()) + "\"\n" +
+                         "#define MCPP_PYTHON_LIBRARY \"" + escaped(library) + "\"\n");
+
+    mcpp::include_dir(include->string().c_str());
+    mcpp::include_dir(out.string().c_str());
+    mcpp::link_search(library_dir.string().c_str());
+#if defined(_WIN32)
+    mcpp::runtime_search_dir(home.string().c_str());
+#else
+    mcpp::runtime_search_dir(library_dir.string().c_str());
+#endif
+    mcpp::link_lib(library.c_str());
+    return 0;
+}
