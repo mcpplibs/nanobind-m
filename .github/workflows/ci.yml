@@ -32,9 +32,11 @@ jobs:
         shell: bash
     env:
       XLINGS_NON_INTERACTIVE: 1
-      MCPP_HOME: ${{ runner.temp }}/mcpp-home
     steps:
       - uses: actions/checkout@v4
+
+      - name: Configure MCPP_HOME
+        run: echo "MCPP_HOME=${{ runner.temp }}/mcpp-home" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@v5
         with:
