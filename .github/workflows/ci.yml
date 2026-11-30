@@ -62,11 +62,11 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             xlings update > /dev/null 2>&1 || true
-            if xlings install && xlings install xim:mcpp@2026.11.22.1; then break; fi
+            if xlings install && (cd "$RUNNER_TEMP" && xlings install xim:mcpp@2026.11.22.1); then break; fi
             [ "$attempt" = 3 ] && exit 1
             sleep 30
           done
-          mcpp --version
+          (cd "$RUNNER_TEMP" && mcpp --version)
 
       - name: Select the toolchain
         run: |
