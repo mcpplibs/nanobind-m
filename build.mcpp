@@ -46,7 +46,20 @@ std::string trim(std::string text) {
 }
 
 // The payload's include/Python.h (Windows) or include/python3.*/Python.h
-// (Unix and macOS), preferring the highest version.
+// (Unix and macOS), preferring the highest version by numeric minor.
+int python_minor(const fs::path& directory) {
+    const std::string name = directory.filename().string();
+    if (name.rfind("python3.", 0) != 0)
+        return -1;
+    int value = 0;
+    for (char c : name.substr(8)) {
+        if (c < '0' || c > '9')
+            return -1;
+        value = value * 10 + (c - '0');
+    }
+    return value;
+}
+
 std::optional<fs::path> include_from_root(const fs::path& root) {
     if (has_python_h(root / "include"))
         return root / "include";
@@ -61,7 +74,7 @@ std::optional<fs::path> include_from_root(const fs::path& root) {
     if (candidates.empty())
         return std::nullopt;
     std::sort(candidates.begin(), candidates.end(), [](const fs::path& a, const fs::path& b) {
-        return a.filename().string() > b.filename().string();  // python3.13 > python3.9
+        return python_minor(a) > python_minor(b);  // python3.13 > python3.9, numerically
     });
     return candidates.front();
 }
@@ -73,6 +86,14 @@ std::optional<fs::path> include_from_prefix(const fs::path& prefix) {
     for (fs::directory_iterator it(prefix / "include", ec), end; !ec && it != end; it.increment(ec)) {
         if (it->is_directory() && has_python_h(it->path()))
             return it->path();
+    }
+    return std::nullopt;
+}
+
+std::optional<fs::path> include_from_interpreter(const fs::path& executable) {
+    for (const fs::path& prefix : {executable.parent_path(), executable.parent_path().parent_path()}) {
+        if (const auto found = include_from_prefix(prefix))
+            return found;
     }
     return std::nullopt;
 }
@@ -119,7 +140,7 @@ std::optional<fs::path> find_include() {
     }
 
     if (const char* value = std::getenv("MCPP_PYTHON_EXECUTABLE"); value && *value) {
-        if (const auto found = include_from_prefix(fs::path(value).parent_path().parent_path()))
+        if (const auto found = include_from_interpreter(fs::path(value)))
             return found;
     }
 
@@ -129,7 +150,7 @@ std::optional<fs::path> find_include() {
     }
 
     if (const auto interpreter = interpreter_on_path()) {
-        if (const auto found = include_from_prefix(interpreter->parent_path().parent_path()))
+        if (const auto found = include_from_interpreter(*interpreter))
             return found;
     }
 
@@ -181,8 +202,12 @@ std::string library_name(const fs::path& include, const fs::path& library_dir) {
                 return "python" + name.substr(9, dot - 9);
         }
 #if defined(_WIN32)
-        if (name.rfind("python3", 0) == 0 && it->path().extension() == ".lib")
-            return it->path().stem().string();
+        if (it->path().extension() == ".lib") {
+            const std::string stem = it->path().stem().string();
+            if (stem.size() > 7 && stem.rfind("python3", 0) == 0 &&
+                std::all_of(stem.begin() + 7, stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
+                return stem;
+        }
 #endif
     }
     return {};

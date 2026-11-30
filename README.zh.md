@@ -1,6 +1,6 @@
 # nanobind-m
 
-> 将 nanobind 3.1.0 提供为 C++23 模块：用 Python 绑定 C++，无需安排样板块头。
+> 将 nanobind 3.1.0 提供为 C++23 模块：用 Python 绑定 C++，无需安排样板头文件。
 
 [English](README.md) · 简体中文 · [上游](https://github.com/wjakob/nanobind) · [发布](https://github.com/mcpplibs/nanobind-m/releases) · [mcpp](https://github.com/mcpp-community/mcpp) · [索引](https://github.com/mcpplibs/mcpp-index)
 
@@ -67,6 +67,8 @@ mcpplibs.mwrap.nanobind = "3.1.0"
 import std;
 import mcpplibs.mwrap.nanobind;
 import mcpplibs.mwrap.nanobind.stl;
+
+using namespace nanobind::literals;
 
 NB_MODULE(example, m) {
     m.def("add", [](int a, int b) { return a + b; }, "a"_a, "b"_a);

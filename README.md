@@ -71,6 +71,8 @@ import std;
 import mcpplibs.mwrap.nanobind;
 import mcpplibs.mwrap.nanobind.stl;
 
+using namespace nanobind::literals;
+
 NB_MODULE(example, m) {
     m.def("add", [](int a, int b) { return a + b; }, "a"_a, "b"_a);
 }
