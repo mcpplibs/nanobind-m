@@ -3,11 +3,6 @@
 // upstream names.
 module;
 #include <nanobind/nanobind.h>
-// <nanobind/ndarray.h> is included inside the export block below. Its own
-// <initializer_list> must already belong to the global module, or the standard
-// declaration would attach to this module and conflict with import std; keep
-// this include here for that reason.
-#include <initializer_list>
 #include <nanobind/ndarray.h>
 
 export module mcpplibs.mwrap.nanobind.ndarray;
