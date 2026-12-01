@@ -1,34 +1,17 @@
-// The core module surface, the STL casters, exceptions and the mapped
-// version macros in one embedded interpreter.
-#include <mwrap/nanobind/macros.hpp>
+// The core module surface, the STL casters, exceptions and literals in one
+// embedded interpreter. Python is initialized once, before the first case of
+// this UTest and finalized by the guard when its last case ends.
+#include <mwrap/nanobind/macros.hpp>  // NB_MODULE cannot come from a module
 #include "python_embed.hpp"
 
-#include <cmath>
-#include <cstdio>
-#include <optional>
-#include <string>
-#include <unordered_map>
-#include <vector>
-
 import std;
+import mcpplibs.mtest;
 import mcpplibs.mwrap.nanobind;
-import mcpplibs.mwrap.nanobind.macros;
 import mcpplibs.mwrap.nanobind.stl;
 
-// The mapped constants below are names of live macros here; set the macros
-// aside after NB_MODULE and the header have been read.
-#undef NB_VERSION_MAJOR
-#undef NB_VERSION_MINOR
-#undef NB_VERSION_PATCH
-#undef NB_VERSION_DEV
+using namespace mcpplibs::mtest;
 
 namespace nb = nanobind;
-namespace m = mcpplibs::mwrap::nanobind::macros;
-
-static_assert(m::NB_VERSION_MAJOR == 3);
-static_assert(m::NB_VERSION_MINOR == 1);
-static_assert(m::NB_VERSION_PATCH == 0);
-static_assert(m::NB_VERSION_DEV == 0);
 
 namespace {
 
@@ -37,18 +20,9 @@ struct Point {
     double norm() const { return std::sqrt(x * x + y * y); }
 };
 
-bool fail() {
+bool raise_boom() {
     throw nb::value_error("boom");
     return false;
-}
-
-int failures = 0;
-
-void check(bool condition, const char* what) {
-    if (!condition) {
-        std::fprintf(stderr, "FAILED: %s\n", what);
-        ++failures;
-    }
 }
 
 }  // namespace
@@ -66,7 +40,7 @@ NB_MODULE(nanobind_behavior, m) {
         const auto found = values.find("answer");
         return found == values.end() ? -1 : found->second;
     });
-    m.def("fail", &fail);
+    m.def("fail", &raise_boom);
     m.def("with_args", [](int a, int b) { return a - b; }, nb::arg("a"), nb::arg("b") = 1);
     nb::class_<Point>(m, "Point")
         .def(nb::init<>())
@@ -76,62 +50,60 @@ NB_MODULE(nanobind_behavior, m) {
         .def("norm", &Point::norm);
 }
 
-int main() {
+UTest behavior{"behavior", [] {
     PyImport_AppendInittab("nanobind_behavior", PyInit_nanobind_behavior);
-    if (!nanobind_test::start())
-        return 1;
+    expect(fatal(nanobind_test::start())) << nanobind_test::start_error;
+    struct Guard {
+        ~Guard() { nanobind_test::finish(); }
+    } guard;
 
-    const int py = nanobind_test::run(
-        "import nanobind_behavior as b\n"
-        "assert b.twice(21) == 42\n"
-        "assert b.greet('world') == 'hello, world'\n"
-        "assert b.total([1, 2, 3, 4]) == 10\n"
-        "assert b.or_default(None) == 42 and b.or_default(7) == 7\n"
-        "assert b.lookup({'answer': 42}) == 42 and b.lookup({}) == -1\n"
-        "assert b.with_args(10) == 9 and b.with_args(10, 4) == 6\n"
-        "p = b.Point(3, 4)\n"
-        "assert abs(p.norm() - 5.0) < 1e-12 and p.x == 3 and p.y == 4\n"
-        "try:\n"
-        "    b.fail()\n"
-        "except ValueError as e:\n"
-        "    assert str(e) == 'boom'\n"
-        "else:\n"
-        "    raise AssertionError('no exception')\n");
-    check(py == 0, "Python assertions");
+    "python assertions"_test = [] {
+        expect(eq(nanobind_test::run(
+                      "import nanobind_behavior as b\n"
+                      "assert b.twice(21) == 42\n"
+                      "assert b.greet('world') == 'hello, world'\n"
+                      "assert b.total([1, 2, 3, 4]) == 10\n"
+                      "assert b.or_default(None) == 42 and b.or_default(7) == 7\n"
+                      "assert b.lookup({'answer': 42}) == 42 and b.lookup({}) == -1\n"
+                      "assert b.with_args(10) == 9 and b.with_args(10, 4) == 6\n"
+                      "p = b.Point(3, 4)\n"
+                      "assert abs(p.norm() - 5.0) < 1e-12 and p.x == 3 and p.y == 4\n"
+                      "try:\n"
+                      "    b.fail()\n"
+                      "except ValueError as e:\n"
+                      "    assert str(e) == 'boom'\n"
+                      "else:\n"
+                      "    raise AssertionError('no exception')\n"),
+                  0));
+    };
 
-    // C++ side: cast, try_cast, len/repr, and a Python exception reaching C++.
-    try {
+    "cpp casts and stl"_test = [] {
         nb::module_ mod = nb::module_::import_("nanobind_behavior");
-        check(nb::cast<int>(mod.attr("twice")(nb::int_(21))) == 42, "call through nb::object");
+        expect(eq(nb::cast<int>(mod.attr("twice")(nb::int_(21))), 42));
         int parsed = 0;
-        check(nb::try_cast<int>(nb::int_(7), parsed) && parsed == 7, "try_cast succeeds");
-        check(!nb::try_cast<int>(nb::str("no"), parsed), "try_cast refuses a str");
+        expect(nb::try_cast<int>(nb::int_(7), parsed));
+        expect(eq(parsed, 7));
+        expect(!nb::try_cast<int>(nb::str("no"), parsed));
         nb::list values;
         values.append(nb::int_(1));
         values.append(nb::int_(2));
-        const auto as_vector = nb::cast<std::vector<int>>(values);
-        check(as_vector == std::vector<int>{1, 2}, "stl caster from Python list");
-        check(nb::len(values) == 2, "nb::len");
-        check(std::string(nb::repr(nb::str("x")).c_str()) == "'x'", "nb::repr");
-        check(nb::isinstance(values, nb::list().type()), "nb::isinstance");
+        expect(eq(nb::cast<std::vector<int>>(values), std::vector<int>{1, 2}));
+        expect(eq(nb::len(values), 2u));
+        expect(eq(std::string(nb::repr(nb::str("x")).c_str()), std::string("'x'")));
+        expect(nb::isinstance(values, nb::list().type()));
+        expect(throws<nb::cast_error>([] { (void) nb::cast<int>(nb::str("not an int")); }));
+    };
+
+    "cpp exceptions"_test = [] {
+        nb::module_ mod = nb::module_::import_("nanobind_behavior");
+        bool matched = false;
         try {
             mod.attr("fail")();
-            check(false, "python_error expected");
         } catch (nb::python_error& error) {
-            check(error.matches(PyExc_ValueError), "python_error matches ValueError");
+            matched = error.matches(PyExc_ValueError);
             error.restore();
             PyErr_Clear();
         }
-        try {
-            (void) nb::cast<int>(nb::str("not an int"));
-            check(false, "cast_error expected");
-        } catch (const nb::cast_error&) {
-        }
-    } catch (const std::exception& error) {
-        std::fprintf(stderr, "C++ check failed: %s\n", error.what());
-        ++failures;
-    }
-
-    nanobind_test::finish();
-    return failures == 0 ? 0 : 1;
-}
+        expect(matched);
+    };
+}};

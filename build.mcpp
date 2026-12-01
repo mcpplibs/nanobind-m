@@ -11,16 +11,7 @@
 //   2. xim:python, as declared here or by a package in the graph
 //   3. MCPP_PYTHON_EXECUTABLE, VIRTUAL_ENV, then python3/python on PATH
 //   4. a non-zero exit naming every way to supply it
-#include <algorithm>
-#include <cstdio>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
-
+import std;
 import mcpp;
 
 namespace {
@@ -131,7 +122,7 @@ std::optional<fs::path> find_include() {
         const fs::path dir(value);
         if (has_python_h(dir))
             return dir;
-        std::fprintf(stderr, "nanobind-m: MCPP_PYTHON_INCLUDE_DIR=%s has no Python.h\n", value);
+        std::println(std::cerr, "nanobind-m: MCPP_PYTHON_INCLUDE_DIR={} has no Python.h", value);
     }
 
     if (const char* value = mcpp::xpkg_dir("xim", "python"); value && *value) {
@@ -245,7 +236,7 @@ int main() {
 
     const std::optional<fs::path> include = find_include();
     if (!include) {
-        std::fprintf(stderr,
+        std::println(std::cerr,
                      "nanobind-m: no Python development headers found.\n"
                      "  Declare the SDK in mcpp.toml:\n"
                      "    [xlings.workspace]\n"
@@ -254,7 +245,7 @@ int main() {
                      "    MCPP_PYTHON_INCLUDE_DIR=/path/to/include/python3.13 mcpp build\n"
                      "  or point at an interpreter whose sysconfig include directory has Python.h:\n"
                      "    MCPP_PYTHON_EXECUTABLE=/path/to/python3 mcpp build\n"
-                     "  A system Python needs its development package (python3-dev).\n");
+                     "  A system Python needs its development package (python3-dev).");
         return 1;
     }
 
@@ -279,10 +270,10 @@ int main() {
     python.library = library_name(python.include, python.library_dir);
 
     if (python.library.empty() || !fs::is_directory(python.library_dir)) {
-        std::fprintf(stderr,
+        std::println(std::cerr,
                      "nanobind-m: the embedded-Python tests need a Python library, but none was found\n"
-                     "  under %s. Set MCPP_PYTHON_LIBRARY_DIR and MCPP_PYTHON_LIBRARY.\n",
-                     python.library_dir.string().c_str());
+                     "  under {}. Set MCPP_PYTHON_LIBRARY_DIR and MCPP_PYTHON_LIBRARY.",
+                     python.library_dir.string());
         return 1;
     }
 

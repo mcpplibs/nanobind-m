@@ -2,16 +2,14 @@
 // first, then the named-module imports (the order GCC requires), and the
 // macros NB_MODULE, NB_TRAMPOLINE, NB_OVERRIDE and NB_MAKE_OPAQUE work beside
 // the imported entities.
-#include <mwrap/nanobind/macros.hpp>
+#include <mwrap/nanobind/macros.hpp>  // the macros a module cannot export
 #include "python_embed.hpp"
 
-#include <cstdio>
-#include <string>
-
 import std;
+import mcpplibs.mtest;
 import mcpplibs.mwrap.nanobind;
-import mcpplibs.mwrap.nanobind.stl;
 
+using namespace mcpplibs::mtest;
 namespace nb = nanobind;
 
 namespace {
@@ -35,18 +33,6 @@ struct Opaque {
 };
 NB_MAKE_OPAQUE(Opaque);
 
-namespace {
-int failures = 0;
-
-void check(bool condition, const char* what) {
-    if (!condition) {
-        std::fprintf(stderr, "FAILED: %s\n", what);
-        ++failures;
-    }
-}
-
-}  // namespace
-
 NB_MODULE(nanobind_side_header, m) {
     nb::class_<Animal, PyAnimal>(m, "Animal")
         .def(nb::init<>())
@@ -55,22 +41,23 @@ NB_MODULE(nanobind_side_header, m) {
     m.def("name", [] { return std::string("side-header"); });
 }
 
-int main() {
+UTest side_header{"side-header", [] {
     PyImport_AppendInittab("nanobind_side_header", PyInit_nanobind_side_header);
-    if (!nanobind_test::start())
-        return 1;
+    expect(fatal(nanobind_test::start())) << nanobind_test::start_error;
+    struct Guard {
+        ~Guard() { nanobind_test::finish(); }
+    } guard;
 
-    const int py = nanobind_test::run(
-        "import nanobind_side_header as s\n"
-        "assert s.name() == 'side-header'\n"
-        "assert s.Animal().speak() == 'animal'\n"
-        "class Dog(s.Animal):\n"
-        "    def speak(self): return 'woof'\n"
-        "d = Dog()\n"
-        "assert d.speak() == 'woof'\n"
-        "assert s.speak_of(d) == 'woof'\n");
-    check(py == 0, "Python trampoline assertions");
-
-    nanobind_test::finish();
-    return failures == 0 ? 0 : 1;
-}
+    "python trampoline assertions"_test = [] {
+        expect(eq(nanobind_test::run(
+                      "import nanobind_side_header as s\n"
+                      "assert s.name() == 'side-header'\n"
+                      "assert s.Animal().speak() == 'animal'\n"
+                      "class Dog(s.Animal):\n"
+                      "    def speak(self): return 'woof'\n"
+                      "d = Dog()\n"
+                      "assert d.speak() == 'woof'\n"
+                      "assert s.speak_of(d) == 'woof'\n"),
+                  0));
+    };
+}};

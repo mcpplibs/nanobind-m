@@ -3,16 +3,7 @@
 // [xlings.workspace] points at the SDK; build.mcpp resolves Python.h and the
 // link/runtime directories from that payload. See docs/usage.md for the
 // environment overrides.
-#include <algorithm>
-#include <cstdio>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
-
+import std;
 import mcpp;
 
 namespace {
@@ -108,7 +99,7 @@ std::optional<fs::path> find_include() {
         const fs::path dir(value);
         if (has_python_h(dir))
             return dir;
-        std::fprintf(stderr, "build.mcpp: MCPP_PYTHON_INCLUDE_DIR=%s has no Python.h\n", value);
+        std::println(std::cerr, "build.mcpp: MCPP_PYTHON_INCLUDE_DIR={} has no Python.h", value);
     }
     if (const char* value = mcpp::xpkg_dir("xim", "python"); value && *value) {
         if (const auto found = include_from_root(value))
@@ -209,10 +200,10 @@ int main() {
 
     const std::optional<fs::path> include = find_include();
     if (!include) {
-        std::fprintf(stderr,
+        std::println(std::cerr,
                      "nanobind-m template: no Python development headers found.\n"
                      "  Declare \"xim:python\" under [xlings.workspace] in mcpp.toml, or set\n"
-                     "  MCPP_PYTHON_INCLUDE_DIR to the directory containing Python.h.\n");
+                     "  MCPP_PYTHON_INCLUDE_DIR to the directory containing Python.h.");
         return 1;
     }
 
@@ -232,7 +223,7 @@ int main() {
     }();
     const std::string library = library_name(*include, library_dir);
     if (library.empty()) {
-        std::fprintf(stderr, "nanobind-m template: no Python library under %s\n", library_dir.string().c_str());
+        std::println(std::cerr, "nanobind-m template: no Python library under {}", library_dir.string());
         return 1;
     }
 

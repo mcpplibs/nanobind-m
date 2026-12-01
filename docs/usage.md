@@ -230,12 +230,18 @@ The upstream files' bytes and SHA256 values are recorded in
 
 ## Tests
 
-`mcpp test` builds the package with the `tests` feature. That feature links the
-selected Python SDK into the test executables only. Covered:
+`mcpp test` builds the package with the `tests` feature and the
+`mcpplibs.mtest` development dependency. That feature links the selected Python
+SDK into the test executables only; it never reaches a consumer.
 
-- `behavior`: core objects, classes, casts, exceptions, STL casters, macros.
+The test files declare `UTest` cases and define no `main`: mcpp starts them at
+mtest's entry, and each file initializes the embedded interpreter once inside
+its `UTest` body, with an RAII guard calling `Py_Finalize()` when the last case
+ends. Covered:
+
+- `behavior`: core objects, classes, casts, exceptions and STL casters.
 - `side_header`: the side header before imports, `NB_MODULE`, trampolines,
   `NB_OVERRIDE`, `NB_MAKE_OPAQUE`.
-- `ndarray`: native views, dtype/device tags, export through Python and cast
-  back.
-- `operators`: the Clang ADL audit (and the GCC import/type check).
+- `ndarray`: native views, dtype/device tags and the Python buffer protocol.
+- `operators`: the Clang ADL audit, the GCC import check and the `NB_VERSION_*`
+  constants (this file does not include the macro header).
