@@ -1,0 +1,4 @@
+[template]
+description  = "A Python module written in C++ (NB_MODULE), imported by the interpreter embedded in the same executable"
+default      = true
+post_message = "Run `mcpp run`: it builds the module and calls it from Python."

@@ -1,0 +1,58 @@
+// {{project.name}} — a Python module written in C++ and imported by the
+// interpreter embedded in this executable.
+//
+// Only two includes are needed: the side header supplies the macros
+// (NB_MODULE cannot cross a named-module boundary), and python_sdk.h carries
+// the payload's home that build.mcpp located. Everything else is import std.
+#include <mwrap/nanobind/macros.hpp>
+#include <python_sdk.h>
+
+import std;
+import mcpplibs.mwrap.nanobind;
+import mcpplibs.mwrap.nanobind.stl;
+
+namespace nb = nanobind;
+
+NB_MODULE(embed_demo, m) {
+    m.def("add", [](int a, int b) { return a + b; }, nb::arg("a"), nb::arg("b"));
+    m.def("shout", [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        return text;
+    });
+    m.def("total", [](const std::vector<int>& values) {
+        int sum = 0;
+        for (int value : values) sum += value;
+        return sum;
+    });
+    m.def("or_default", [](std::optional<int> value) { return value.value_or(42); });
+}
+
+int main() {
+    PyImport_AppendInittab("embed_demo", PyInit_embed_demo);
+
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    PyStatus status = PyConfig_SetBytesString(&config, &config.home, MCPP_PYTHON_HOME);
+    if (!PyStatus_Exception(status)) {
+        config.parse_argv = 0;
+        status = Py_InitializeFromConfig(&config);
+    }
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status)) {
+        std::println(std::cerr, "cannot initialize Python: {}", status.err_msg ? status.err_msg : "unknown PyStatus");
+        return 1;
+    }
+
+    const int rc = PyRun_SimpleString(
+        "import embed_demo as demo\n"
+        "assert demo.add(20, 22) == 42\n"
+        "assert demo.shout('nanobind') == 'NANOBIND'\n"
+        "assert demo.total([1, 2, 3, 4]) == 10\n"
+        "assert demo.or_default(None) == 42\n"
+        "print('embed_demo:', demo.add(20, 22), demo.shout('nanobind'))\n");
+
+    if (PyErr_Occurred())
+        PyErr_Print();
+    Py_Finalize();
+    return rc;
+}

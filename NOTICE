@@ -1,0 +1,17 @@
+nanobind-m: C++ module wrapper
+Copyright (c) 2026 mcpp-community contributors
+
+The wrapper contributions are licensed under the Apache License, Version 2.0.
+Upstream code, copied interfaces and dependencies retain their original
+licenses and copyright notices.
+
+nanobind is Copyright (c) 2022 Wenzel Jakob and is distributed under the
+BSD-3-Clause license. Its original README and LICENSE are retained byte for
+byte in upstream/nanobind/. The implementation is built by compat.nanobind
+from the same v3.1.0 release.
+
+compat.nanobind reaches its hash map through compat.robin-map, Copyright (c)
+2018 Thibaut Goetghebuer-Planchon, distributed under the MIT license.
+
+Provenance and SHA256 checksums of the retained upstream documents are
+recorded in upstream/documents.json.

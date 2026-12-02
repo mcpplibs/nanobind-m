@@ -1,0 +1,4 @@
+# Preserve upstream document bytes and original whitespace on every platform.
+upstream/** -text -whitespace
+# Keep the release archive free of local planning material.
+.local/** export-ignore

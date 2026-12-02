@@ -1,0 +1,24 @@
+{
+  "upstream": {
+    "name": "nanobind",
+    "repository": "https://github.com/wjakob/nanobind",
+    "tag": "v3.1.0",
+    "version": "3.1.0",
+    "archive": {
+      "url": "https://github.com/wjakob/nanobind/archive/refs/tags/v3.1.0.tar.gz",
+      "sha256": "39659890a112e84e7263e4a263c71dd2621f866f7a4386ce95ef410e6c0e5c2f"
+    },
+    "documents": [
+      {
+        "path": "upstream/nanobind/LICENSE",
+        "source": "https://github.com/wjakob/nanobind/blob/v3.1.0/LICENSE",
+        "sha256": "f305091a4e57805870b217a28ea4b1f16610eece8457d2370f822a9696b75836"
+      },
+      {
+        "path": "upstream/nanobind/README.md",
+        "source": "https://github.com/wjakob/nanobind/blob/v3.1.0/README.md",
+        "sha256": "d924493dcd04dc8055ad55a8228ed82d130b35e90cd2481c090143848f57734c"
+      }
+    ]
+  }
+}
