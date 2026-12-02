@@ -1,9 +1,9 @@
 // The ndarray submodule: native views and the Python buffer protocol. NumPy is
 // not required; the Python side supplies a standard array.array buffer.
 #include <mwrap/nanobind/macros.hpp>  // NB_MODULE cannot come from a module
-#include "python_embed.hpp"
 
 import std;
+import nanobind_test.embed;
 import mcpplibs.mtest;
 import mcpplibs.mwrap.nanobind;
 import mcpplibs.mwrap.nanobind.ndarray;

@@ -3,9 +3,9 @@
 // macros NB_MODULE, NB_TRAMPOLINE, NB_OVERRIDE and NB_MAKE_OPAQUE work beside
 // the imported entities.
 #include <mwrap/nanobind/macros.hpp>  // the macros a module cannot export
-#include "python_embed.hpp"
 
 import std;
+import nanobind_test.embed;
 import mcpplibs.mtest;
 import mcpplibs.mwrap.nanobind;
 

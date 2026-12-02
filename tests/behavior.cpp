@@ -2,9 +2,9 @@
 // embedded interpreter. Python is initialized once, before the first case of
 // this UTest and finalized by the guard when its last case ends.
 #include <mwrap/nanobind/macros.hpp>  // NB_MODULE cannot come from a module
-#include "python_embed.hpp"
 
 import std;
+import nanobind_test.embed;
 import mcpplibs.mtest;
 import mcpplibs.mwrap.nanobind;
 import mcpplibs.mwrap.nanobind.stl;

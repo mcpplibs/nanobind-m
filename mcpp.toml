@@ -27,8 +27,9 @@ default = ["runtime"]
 # includes the matching upstream src/nb_combined.cpp.
 runtime = { sources = ["src/nb_runtime.cpp"], description = "Compile the nanobind runtime into this package" }
 # Compile-time only: the package's own tests are embedded executables, so they
-# link the Python SDK here without ever adding a link edge to a consumer.
-tests = { description = "Build and link this package's embedded-Python tests" }
+# link the Python SDK here without ever adding a link edge to a consumer. The
+# support module lives outside src/ so [build] sources never scans it.
+tests = { sources = ["tests/support/python_embed.cppm"], description = "Build and link this package's embedded-Python tests" }
 
 [test]
 features = ["tests"]

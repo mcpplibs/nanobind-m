@@ -158,7 +158,6 @@ Include `<mwrap/nanobind/macros.hpp>` (which includes
 
 ```cpp
 #include <mwrap/nanobind/macros.hpp>
-#include "python_embed.hpp"
 
 import std;
 import mcpplibs.mwrap.nanobind;
@@ -208,9 +207,8 @@ Its `build.mcpp` resolves `xim:python`, emits link/runtime intent and writes
 
 If you embed Python yourself, do the same: take `MCPP_PYTHON_HOME` from the
 SDK's payload and call `PyConfig_SetBytesString(&config, &config.home, ...)`
-(or `PyConfig_SetString` with a wide string on Windows) before
-`Py_InitializeFromConfig`. Without it a relocated interpreter may not find its
-standard library.
+before `Py_InitializeFromConfig`. Without it a relocated interpreter may not
+find its standard library.
 
 ## Deployment
 
@@ -235,13 +233,16 @@ The upstream files' bytes and SHA256 values are recorded in
 SDK into the test executables only; it never reaches a consumer.
 
 The test files declare `UTest` cases and define no `main`: mcpp starts them at
-mtest's entry, and each file initializes the embedded interpreter once inside
-its `UTest` body, with an RAII guard calling `Py_Finalize()` when the last case
-ends. Covered:
+mtest's entry. `behavior`, `ndarray` and `side_header` import
+`nanobind_test.embed`, a private support module under `tests/support/` that the
+`tests` feature alone compiles; each initializes the embedded interpreter once
+inside its `UTest` body, with an RAII guard calling `Py_Finalize()` when the
+last case ends. `operators` runs no Python code and is a pure module test.
+Covered:
 
 - `behavior`: core objects, classes, casts, exceptions and STL casters.
 - `side_header`: the side header before imports, `NB_MODULE`, trampolines,
   `NB_OVERRIDE`, `NB_MAKE_OPAQUE`.
 - `ndarray`: native views, dtype/device tags and the Python buffer protocol.
 - `operators`: the Clang ADL audit, the GCC import check and the `NB_VERSION_*`
-  constants (this file does not include the macro header).
+  constants (no `#include` at all).

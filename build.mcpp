@@ -90,13 +90,11 @@ std::optional<fs::path> include_from_interpreter(const fs::path& executable) {
 }
 
 std::optional<fs::path> interpreter_on_path() {
-#if defined(_WIN32)
-    constexpr char separator = ';';
-    const std::vector<std::string> names{"python.exe", "python3.exe"};
-#else
-    constexpr char separator = ':';
-    const std::vector<std::string> names{"python3", "python"};
-#endif
+    const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
+    const char separator = is_windows ? ';' : ':';
+    const std::vector<std::string> names = is_windows
+        ? std::vector<std::string>{"python.exe", "python3.exe"}
+        : std::vector<std::string>{"python3", "python"};
     const char* path = std::getenv("PATH");
     if (!path)
         return std::nullopt;
@@ -168,19 +166,17 @@ std::string library_name(const fs::path& include, const fs::path& library_dir) {
     if (const char* value = std::getenv("MCPP_PYTHON_LIBRARY"); value && *value)
         return value;
 
-    std::string suffix = version_suffix(include);
-#if defined(_WIN32)
+    const std::string suffix = version_suffix(include);
+    const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
     if (!suffix.empty()) {
+        if (!is_windows)
+            return "python" + suffix;
         std::string compact;
         for (char c : suffix)
             if (c != '.')
                 compact.push_back(c);
         return "python" + compact;
     }
-#else
-    if (!suffix.empty())
-        return "python" + suffix;
-#endif
 
     // An include directory whose name does not carry the version (some
     // distributions use include/ directly): ask the library directory.
@@ -192,14 +188,12 @@ std::string library_name(const fs::path& include, const fs::path& library_dir) {
             if (dot != std::string::npos)
                 return "python" + name.substr(9, dot - 9);
         }
-#if defined(_WIN32)
-        if (it->path().extension() == ".lib") {
+        if (is_windows && it->path().extension() == ".lib") {
             const std::string stem = it->path().stem().string();
             if (stem.size() > 7 && stem.rfind("python3", 0) == 0 &&
                 std::all_of(stem.begin() + 7, stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
                 return stem;
         }
-#endif
     }
     return {};
 }
@@ -234,6 +228,7 @@ void rerun_inputs() {
 int main() {
     rerun_inputs();
 
+    const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
     const std::optional<fs::path> include = find_include();
     if (!include) {
         std::println(std::cerr,
@@ -261,11 +256,10 @@ int main() {
         python.library_dir = value;
 
     if (python.library_dir.empty()) {
-#if defined(_WIN32)
-        python.library_dir = fs::exists(python.home / "libs") ? python.home / "libs" : python.home;
-#else
-        python.library_dir = python.home / "lib";
-#endif
+        if (is_windows)
+            python.library_dir = fs::exists(python.home / "libs") ? python.home / "libs" : python.home;
+        else
+            python.library_dir = python.home / "lib";
     }
     python.library = library_name(python.include, python.library_dir);
 
@@ -290,13 +284,13 @@ int main() {
 
     mcpp::include_dir(out.string().c_str());
     mcpp::link_search(python.library_dir.string().c_str());
-#if defined(_WIN32)
-    // python-build-standalone keeps python3XX.dll at the payload root and the
-    // import library in libs/.
-    mcpp::runtime_search_dir(python.home.string().c_str());
-#else
-    mcpp::runtime_search_dir(python.library_dir.string().c_str());
-#endif
+    if (is_windows) {
+        // python-build-standalone keeps python3XX.dll at the payload root and
+        // the import library in libs/.
+        mcpp::runtime_search_dir(python.home.string().c_str());
+    } else {
+        mcpp::runtime_search_dir(python.library_dir.string().c_str());
+    }
     mcpp::link_lib(python.library.c_str());
     return 0;
 }

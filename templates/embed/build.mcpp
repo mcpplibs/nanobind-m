@@ -67,13 +67,11 @@ std::optional<fs::path> include_from_interpreter(const fs::path& executable) {
 }
 
 std::optional<fs::path> interpreter_on_path() {
-#if defined(_WIN32)
-    constexpr char separator = ';';
-    const std::vector<std::string> names{"python.exe", "python3.exe"};
-#else
-    constexpr char separator = ':';
-    const std::vector<std::string> names{"python3", "python"};
-#endif
+    const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
+    const char separator = is_windows ? ';' : ':';
+    const std::vector<std::string> names = is_windows
+        ? std::vector<std::string>{"python.exe", "python3.exe"}
+        : std::vector<std::string>{"python3", "python"};
     const char* path = std::getenv("PATH");
     if (!path)
         return std::nullopt;
@@ -140,18 +138,16 @@ std::string library_name(const fs::path& include, const fs::path& library_dir) {
     if (const char* value = std::getenv("MCPP_PYTHON_LIBRARY"); value && *value)
         return value;
     const std::string suffix = version_suffix(include);
-#if defined(_WIN32)
+    const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
     if (!suffix.empty()) {
+        if (!is_windows)
+            return "python" + suffix;
         std::string compact;
         for (char c : suffix)
             if (c != '.')
                 compact.push_back(c);
         return "python" + compact;
     }
-#else
-    if (!suffix.empty())
-        return "python" + suffix;
-#endif
     std::error_code ec;
     for (fs::directory_iterator it(library_dir, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = it->path().filename().string();
@@ -160,14 +156,12 @@ std::string library_name(const fs::path& include, const fs::path& library_dir) {
             if (dot != std::string::npos)
                 return "python" + name.substr(9, dot - 9);
         }
-#if defined(_WIN32)
-        if (it->path().extension() == ".lib") {
+        if (is_windows && it->path().extension() == ".lib") {
             const std::string stem = it->path().stem().string();
             if (stem.size() > 7 && stem.rfind("python3", 0) == 0 &&
                 std::all_of(stem.begin() + 7, stem.end(), [](char c) { return c >= '0' && c <= '9'; }))
                 return stem;
         }
-#endif
     }
     return {};
 }
@@ -198,6 +192,7 @@ int main() {
                              "MCPP_PYTHON_LIBRARY_DIR", "MCPP_PYTHON_LIBRARY", "VIRTUAL_ENV"})
         mcpp::rerun_if_env_changed(name);
 
+    const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
     const std::optional<fs::path> include = find_include();
     if (!include) {
         std::println(std::cerr,
@@ -215,11 +210,9 @@ int main() {
     const fs::path library_dir = [&] {
         if (const char* value = std::getenv("MCPP_PYTHON_LIBRARY_DIR"); value && *value)
             return fs::path(value);
-#if defined(_WIN32)
-        return fs::exists(home / "libs") ? home / "libs" : home;
-#else
+        if (is_windows)
+            return fs::exists(home / "libs") ? home / "libs" : home;
         return home / "lib";
-#endif
     }();
     const std::string library = library_name(*include, library_dir);
     if (library.empty()) {
@@ -239,11 +232,10 @@ int main() {
     mcpp::include_dir(include->string().c_str());
     mcpp::include_dir(out.string().c_str());
     mcpp::link_search(library_dir.string().c_str());
-#if defined(_WIN32)
-    mcpp::runtime_search_dir(home.string().c_str());
-#else
-    mcpp::runtime_search_dir(library_dir.string().c_str());
-#endif
+    if (is_windows)
+        mcpp::runtime_search_dir(home.string().c_str());
+    else
+        mcpp::runtime_search_dir(library_dir.string().c_str());
     mcpp::link_lib(library.c_str());
     return 0;
 }
