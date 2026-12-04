@@ -15,7 +15,8 @@ API 原样导出：`import mcpplibs.mwrap.nanobind;` 即得到 `nb::class_`、
 
 模块接口与运行时都针对 `<Python.h>` 所在目录里的 Python SDK 编译。该 SDK
 必须与绑定实际运行的 Python ABI 一致——版本、free-threaded 配置和
-`Py_LIMITED_API`。清单默认声明 `xim:python` 3.13.12；消费方自己的声明或
+`Py_LIMITED_API`。默认的 `python-sdk` feature 会提供 `xim:python` 3.13.12；
+消费方自己的声明、`MCPP_PYTHON_EXECUTABLE`/`VIRTUAL_ENV` 或
 `MCPP_PYTHON_INCLUDE_DIR` 优先（见[用法与 API](docs/usage.md)）。
 
 ## 模块
@@ -56,10 +57,10 @@ mcpp run
 ```toml
 [dependencies]
 mcpplibs.mwrap.nanobind = "3.1.0"
-
-[xlings.workspace]
-"xim:python" = "3.13.12"
 ```
+
+默认的 `python-sdk` feature 会提供 `xim:python` 3.13.12，因此无需再写
+`[xlings.workspace]`。
 
 ```cpp
 #include <mwrap/nanobind/macros.hpp>
@@ -75,22 +76,30 @@ NB_MODULE(example, m) {
 }
 ```
 
-`xim:python` 同时用于模块接口和运行时。如果应用通过 `uv`、虚拟环境或自行
-构建的 Python 获得 SDK，请设置 `MCPP_PYTHON_INCLUDE_DIR`；内嵌解释器在运行
-时还需要 `MCPP_PYTHON_HOME`。系统 Python 需要安装开发包。
+默认的 `python-sdk` feature 提供同时用于模块接口和运行时的 SDK。如果应用
+通过 `uv`、虚拟环境或自行构建的 Python 获得 SDK，请关闭它，并通过
+`MCPP_PYTHON_INCLUDE_DIR` 或 `MCPP_PYTHON_EXECUTABLE` 指定自己的 SDK；内嵌
+解释器在运行时还需要 `MCPP_PYTHON_HOME`。系统 Python 需要安装开发包。
 
 ### Feature
 
 | Feature | 默认 | 作用 |
 |---|---|---|
 | `runtime` | 是 | 编译 compat.nanobind 转发器对应的 `src/nb_runtime.cpp`，链接一次即可使用模块。 |
+| `python-sdk` | 是 | 为模块接口和运行时提供默认的 `xim:python` 3.13.12 SDK。 |
 | `tests` | 否 | 只为本包自己的测试可执行文件链接 Python 嵌入库。 |
 
-若要自行提供运行时（例如 `NB_SHARED` 或自定义 `Py_LIMITED_API`），关闭默认
-feature：
+若要使用自定义 SDK，保留 runtime 并关闭打包的默认 SDK：
 
 ```toml
-mcpplibs.mwrap.nanobind = { version = "3.1.0", default-features = false }
+mcpplibs.mwrap.nanobind = { version = "3.1.0", default-features = false, features = ["runtime"] }
+```
+
+若要自行提供运行时（例如 `NB_SHARED` 或自定义 `Py_LIMITED_API`），关闭默认
+feature；若仍需要打包的 SDK，只保留 `python-sdk`：
+
+```toml
+mcpplibs.mwrap.nanobind = { version = "3.1.0", default-features = false, features = ["python-sdk"] }
 ```
 
 然后按 `compat.nanobind` 的说明，在程序的恰好一个翻译单元中编译
