@@ -7,10 +7,12 @@
 // interpreters, so those link it — behind a feature no consumer activates.
 //
 // Resolution order for <Python.h> (docs/usage.md):
-//   1. MCPP_PYTHON_INCLUDE_DIR
-//   2. xim:python, as declared here or by a package in the graph
-//   3. MCPP_PYTHON_EXECUTABLE, VIRTUAL_ENV, then python3/python on PATH
-//   4. a non-zero exit naming every way to supply it
+//   1. MCPP_PYTHON_INCLUDE_DIR (strict: an invalid value is a hard error)
+//   2. MCPP_PYTHON_EXECUTABLE (strict: an invalid value is a hard error)
+//   3. VIRTUAL_ENV
+//   4. xim:python, from the default python-sdk feature or a package in the graph
+//   5. python3/python on PATH
+//   6. a non-zero exit naming every way to supply it
 import std;
 import mcpp;
 
@@ -115,26 +117,32 @@ std::optional<fs::path> interpreter_on_path() {
     return std::nullopt;
 }
 
-std::optional<fs::path> find_include() {
+std::optional<fs::path> find_include(std::string& failure) {
     if (const char* value = std::getenv("MCPP_PYTHON_INCLUDE_DIR"); value && *value) {
         const fs::path dir(value);
         if (has_python_h(dir))
             return dir;
-        std::println(std::cerr, "nanobind-m: MCPP_PYTHON_INCLUDE_DIR={} has no Python.h", value);
-    }
-
-    if (const char* value = mcpp::xpkg_dir("xim", "python"); value && *value) {
-        if (const auto found = include_from_root(value))
-            return found;
+        failure = std::format("nanobind-m: MCPP_PYTHON_INCLUDE_DIR={} does not contain Python.h", value);
+        return std::nullopt;
     }
 
     if (const char* value = std::getenv("MCPP_PYTHON_EXECUTABLE"); value && *value) {
         if (const auto found = include_from_interpreter(fs::path(value)))
             return found;
+        failure = std::format(
+            "nanobind-m: MCPP_PYTHON_EXECUTABLE={} has no Python.h in its prefix; "
+            "refusing to fall through to xim:python or PATH",
+            value);
+        return std::nullopt;
     }
 
     if (const char* value = std::getenv("VIRTUAL_ENV"); value && *value) {
         if (const auto found = include_from_prefix(value))
+            return found;
+    }
+
+    if (const char* value = mcpp::xpkg_dir("xim", "python"); value && *value) {
+        if (const auto found = include_from_root(value))
             return found;
     }
 
@@ -144,6 +152,20 @@ std::optional<fs::path> find_include() {
     }
 
     return std::nullopt;
+}
+
+void print_missing_help() {
+    std::println(std::cerr,
+                 "nanobind-m: no Python development headers found.\n"
+                 "  Enable the default python-sdk feature (xim:python 3.13.12), or declare an SDK:\n"
+                 "    [xlings.workspace]\n"
+                 "    \"xim:python\" = \"3.13.12\"\n"
+                 "  or point at an exact include directory:\n"
+                 "    MCPP_PYTHON_INCLUDE_DIR=/path/to/include/python3.13 mcpp build\n"
+                 "  or point at an interpreter whose prefix has Python.h:\n"
+                 "    MCPP_PYTHON_EXECUTABLE=/path/to/python3 mcpp build\n"
+                 "  or activate a virtual environment (VIRTUAL_ENV),\n"
+                 "  or install the development package for the python3/python on PATH.");
 }
 
 fs::path root_of_include(const fs::path& include) {
@@ -229,18 +251,12 @@ int main() {
     rerun_inputs();
 
     const bool is_windows = std::string_view(mcpp::target_os()) == "windows";
-    const std::optional<fs::path> include = find_include();
+    std::string failure;
+    const std::optional<fs::path> include = find_include(failure);
     if (!include) {
-        std::println(std::cerr,
-                     "nanobind-m: no Python development headers found.\n"
-                     "  Declare the SDK in mcpp.toml:\n"
-                     "    [xlings.workspace]\n"
-                     "    \"xim:python\" = \"3.13.12\"\n"
-                     "  or point at an exact directory:\n"
-                     "    MCPP_PYTHON_INCLUDE_DIR=/path/to/include/python3.13 mcpp build\n"
-                     "  or point at an interpreter whose sysconfig include directory has Python.h:\n"
-                     "    MCPP_PYTHON_EXECUTABLE=/path/to/python3 mcpp build\n"
-                     "  A system Python needs its development package (python3-dev).");
+        if (!failure.empty())
+            std::println(std::cerr, "{}", failure);
+        print_missing_help();
         return 1;
     }
 

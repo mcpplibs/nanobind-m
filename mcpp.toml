@@ -22,14 +22,22 @@ exports = [
 ]
 
 [features]
-default = ["runtime"]
+default = ["runtime", "python-sdk"]
 # The one translation unit compat.nanobind documents: its generated forwarder
 # includes the matching upstream src/nb_combined.cpp.
 runtime = { sources = ["src/nb_runtime.cpp"], description = "Compile the nanobind runtime into this package" }
+# The Python SDK used to compile the module interface and the runtime. Kept
+# behind a default-on feature so a consumer can opt out with
+# `default-features = false, features = ["runtime"]` and supply its own SDK
+# through MCPP_PYTHON_INCLUDE_DIR, MCPP_PYTHON_EXECUTABLE, VIRTUAL_ENV or PATH.
+python-sdk = { description = "Provision the default xim:python 3.13.12 SDK for nanobind" }
 # Compile-time only: the package's own tests are embedded executables, so they
 # link the Python SDK here without ever adding a link edge to a consumer. The
 # support module lives outside src/ so [build] sources never scans it.
 tests = { sources = ["tests/support/python_embed.cppm"], description = "Build and link this package's embedded-Python tests" }
+
+[feature-xlings.python-sdk]
+"xim:python" = "3.13.12"
 
 [test]
 features = ["tests"]
@@ -47,12 +55,6 @@ mcpplibs.mtest = "0.11.3"
 
 [package.metadata.mwrap]
 upstream-version = "3.1.0"
-
-# The Python SDK used to compile the module interface and the runtime. A
-# consumer's nearer declaration wins; MCPP_PYTHON_INCLUDE_DIR overrides this
-# discovery entirely (see docs/usage.md).
-[xlings.workspace]
-"xim:python" = "3.13.12"
 
 [[runtime.deploy]]
 from = "LICENSE"

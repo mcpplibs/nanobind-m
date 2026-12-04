@@ -10,10 +10,12 @@ operator helpers and the version macros. The implementation is
 ```toml
 [dependencies]
 mcpplibs.mwrap.nanobind = "3.1.0"
-
-[xlings.workspace]
-"xim:python" = "3.13.12"
 ```
+
+The default features include `python-sdk`, which provisions `xim:python`
+3.13.12, so no `[xlings.workspace]` entry is needed for a zero-config build. A
+consumer can still declare a nearer `[xlings.workspace]` entry, or disable the
+feature and choose another SDK (see [Python SDK resolution](#python-sdk-resolution)).
 
 ```cpp
 #include <mwrap/nanobind/macros.hpp>  // every #include first
@@ -35,17 +37,45 @@ NB_MODULE(example, m) {
 
 ## Python SDK resolution
 
-`build.mcpp` resolves the directory that contains `Python.h` in this order:
+The default features are `runtime` and `python-sdk`:
 
-1. `MCPP_PYTHON_INCLUDE_DIR`, which must contain `Python.h`.
-2. `xim:python` from `[xlings.workspace]`, either this package's declaration or
-   one in the resolved graph. On Windows it uses `<payload>/include`; on Unix it
+```toml
+[features]
+default = ["runtime", "python-sdk"]
+python-sdk = { description = "Provision the default xim:python 3.13.12 SDK for nanobind" }
+
+[feature-xlings.python-sdk]
+"xim:python" = "3.13.12"
+```
+
+`python-sdk` provisions the packaged `xim:python` 3.13.12 SDK so a zero-config
+build works out of the box. `build.mcpp` resolves the directory that contains
+`Python.h` in this order:
+
+1. `MCPP_PYTHON_INCLUDE_DIR`, which must contain `Python.h`. If it is set but
+   does not, configuration fails; it never falls back to a lower choice.
+2. `MCPP_PYTHON_EXECUTABLE`, taking the include directory from the
+   interpreter's prefix. If it is set but the prefix has no `Python.h`,
+   configuration fails; it never falls back to `xim:python` or `PATH`.
+3. `VIRTUAL_ENV`, when the environment's `include` directory contains
+   `Python.h`.
+4. `xim:python`, provisioned by `python-sdk` or declared by a consumer's
+   `[xlings.workspace]`. On Windows it uses `<payload>/include`; on Unix it
    scans `<payload>/include/python3.*` and prefers the highest version.
-3. `MCPP_PYTHON_EXECUTABLE`, then `VIRTUAL_ENV` (`bin/python3` or
-   `Scripts/python.exe`), then `python3` (Unix) / `python` (Windows) on `PATH`,
-   taking the include directory from the interpreter's prefix.
-4. A non-zero configure that names the declaration, environment variables and
-   development-package options.
+5. `python3` (Unix) / `python` (Windows) on `PATH`, taking the include
+   directory from the interpreter's prefix.
+6. A non-zero configure that names every way to supply the SDK.
+
+To use a custom venv, host or cross-compilation SDK instead of the packaged
+default, disable `python-sdk` while keeping the runtime:
+
+```toml
+mcpplibs.mwrap.nanobind = { version = "3.1.0", default-features = false, features = ["runtime"] }
+```
+
+Then supply the SDK through `MCPP_PYTHON_INCLUDE_DIR`,
+`MCPP_PYTHON_EXECUTABLE`, `VIRTUAL_ENV`, a consumer `[xlings.workspace]`
+declaration or `PATH`.
 
 The build adds only a private include directory. It never calls
 `link_lib("python...")` for a normal build: a Linux CPython extension module
@@ -66,8 +96,9 @@ variables complete the picture:
 | `MCPP_PYTHON_LIBRARY_DIR` | Directory holding `libpython3.x.so`/`.dylib` or `python3xx.lib`. |
 | `MCPP_PYTHON_LIBRARY` | Link name, for example `python3.13` or `python313`. |
 
-A consumer's nearer `[xlings.workspace]` entry wins over this package's default.
-`MCPP_PYTHON_INCLUDE_DIR` wins over both, for `uv`, a custom build or a
+A consumer's nearer `[xlings.workspace]` entry wins over the `python-sdk`
+feature's default. `MCPP_PYTHON_INCLUDE_DIR` and `MCPP_PYTHON_EXECUTABLE` win
+over both when set, for `uv`, a custom build or a
 `Py_LIMITED_API`/free-threaded interpreter.
 
 ## The module surface
@@ -186,8 +217,11 @@ own visibility/aliasing flags, disable the default runtime and compile the
 forwarder yourself:
 
 ```toml
-mcpplibs.mwrap.nanobind = { version = "3.1.0", default-features = false }
+mcpplibs.mwrap.nanobind = { version = "3.1.0", default-features = false, features = ["python-sdk"] }
 ```
+
+Keep `python-sdk` when you still want the packaged SDK; omit it to use your own
+SDK through the resolution above.
 
 ```toml
 [build]
